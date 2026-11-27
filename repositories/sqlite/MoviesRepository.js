@@ -2,6 +2,7 @@ import { MovieMapper } from '../../mappers/MovieMapper.js'
 import { MoviesRepositoryInterface } from '../../contracts/MoviesRepositoryInterface.js'
 import { insertIntoMovies, insertIntoGenres, insertIntoMoviesGenres } from './repository-init.js'
 import { createClient } from '@libsql/client'
+import { MovieUpdateError, MovieCreationError } from '../../errors/movie-errors.js'
 
 // Local file db
 const db = createClient({
@@ -189,8 +190,7 @@ export class MoviesRepository extends MoviesRepositoryInterface {
       args: [title]
     })
 
-    const movie = MovieMapper.toDomain(movieResult.rows[0])
-    return movie
+    return MovieMapper.toDomain(movieResult.rows[0])
   }
 
   async create (movie) {
@@ -227,8 +227,8 @@ export class MoviesRepository extends MoviesRepositoryInterface {
 
     // Return created movie from database
     const createdMovie = await this.getById(id)
-    if (!createdMovie) throw new Error('Error obtaining created movie from the database')
-    return createdMovie // this.getById() ya retorna una instancia de Movie
+    if (!createdMovie) throw new MovieCreationError('Error obtaining created movie from the database')
+    return createdMovie
   }
 
   async update (id, input) {
@@ -274,12 +274,19 @@ export class MoviesRepository extends MoviesRepositoryInterface {
       }
     }
 
-    if (statements.length > 0) {
-      await db.batch(statements, 'write')
-    }
+    try {
+      if (statements.length > 0) {
+        await db.batch(statements, 'write')
+      }
 
-    const updatedMovie = await this.getById(id)
-    return updatedMovie
+      const updatedMovie = await this.getById(id)
+      return updatedMovie
+    } catch (error) {
+      const code = error.extendedCode ?? error.code
+      if (['SQLITE_CONSTRAINT_UNIQUE', 'SQLITE_CONSTRAINT_PRIMARYKEY'].includes(code)) {
+        throw new MovieUpdateError('Unique or Primary key constraint failed.')
+      }
+    }
   }
 
   async delete (id) {

@@ -1,13 +1,6 @@
 import { validateMovie, validatePartialMovie } from '../schemas/Movie.js'
 import { MoviePresenter } from '../presenters/MoviePresenter.js'
 
-const statusCodes = {
-  INVALID_ID: 400,
-  INVALID_INPUT: 400,
-  NOT_FOUND: 404,
-  UPDATE_FAILED: 409
-}
-
 export class MoviesController {
   constructor ({ getAllMoviesUseCase, getMovieUseCase, createMovieUseCase, updateMovieUseCase, deleteMovieUseCase }) {
     this.getAllMoviesUseCase = getAllMoviesUseCase
@@ -40,22 +33,38 @@ export class MoviesController {
   }
 
   create = async (req, res, next) => {
+    const statusCodes = {
+      INVALID_ID: 400,
+      INVALID_INPUT: 400,
+      INVALID_TITLE: 409
+    }
+
+    if (!req.body) return res.status(400).json({ error: 'Input not provided.' })
     const result = validateMovie(req.body)
-    if (result.error) return res.status(422).json({ message: 'Movie inputs could not be validated', error: JSON.parse(result.error.message) })
+    if (result.error) return res.status(422).json({ error: 'Movie inputs could not be validated.' })
 
     const { title, year, director, duration, poster, rate } = result.data
     const { genres } = result.data
     try {
       const movieResult = await this.createMovieUseCase.execute({ title, year, director, duration, poster, rate, genres })
-      if (!movieResult || movieResult.length === 0) return res.status(404).json({ message: 'createMoviesUseCase returned null or empty array' })
-      return res.status(201).json(MoviePresenter.toHttp(movieResult))
+      if (!movieResult.success) {
+        return res.status(statusCodes[movieResult.error.code]).json({ error: movieResult.error.message })
+      }
+      return res.status(201).json(MoviePresenter.toHttp(movieResult.value))
     } catch (error) {
-      return res.status(409).json({ error: error.message })
+      next(error)
     }
   }
 
   update = async (req, res, next) => {
+    const statusCodes = {
+      INVALID_ID: 400,
+      INVALID_INPUT: 400,
+      NOT_FOUND: 404,
+      UPDATE_FAILED: 409
+    }
     const { id } = req.params
+
     if (!id) return res.status(400).json({ error: 'Movie id not provided.' })
     if (!req.body) return res.status(400).json({ error: 'Input not provided.' })
 
